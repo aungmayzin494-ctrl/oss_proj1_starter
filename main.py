@@ -190,9 +190,9 @@ class Game:
         self.screen.blit(self.dark_shade, (0, 0))
         self.draw_text(TITLE, self.big_font, YELLOW, center=(cx, 150))
         self.screen.blit(self.player.image, self.player.image.get_rect(center=(cx, 270)))
-        controls = ("LEFT / RIGHT : Move", "SPACE : Shoot", "R : Restart", "ESC : Quit")
+        controls = ("LEFT / RIGHT : Move", "SPACE : Shoot", "P : Pause", "R : Restart", "ESC : Quit")
         for i, line in enumerate(controls):
-            self.draw_text(line, self.font, WHITE, center=(cx, 370 + i * 34))
+            self.draw_text(line, self.font, WHITE, center=(cx, 350 + i * 32))  # 5줄이 되어 시작 위치와 간격을 줄임
         if pygame.time.get_ticks() // 500 % 2 == 0:  # 0.5초마다 깜빡임
             self.draw_text("Press SPACE to start", self.font, YELLOW, center=(cx, 540))
         self.draw_text(f"HIGH SCORE: {self.high_score}", self.font, WHITE, center=(cx, 590))
