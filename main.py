@@ -135,8 +135,11 @@ class Game:
     def update_high_score(self):
         """이번 점수가 최고 점수보다 높으면 최고 점수를 바꾸고 파일에 저장한다."""
         if self.score > self.high_score:
-            self.high_score = self.score
-            save_high_score(self.high_score)
+            self.high_score = self.score  # 파일에 못 써도 이번 실행 동안 화면에는 새 최고 점수를 보여 준다
+            try:
+                save_high_score(self.high_score)
+            except OSError:
+                pass  # 저장 파일을 쓸 수 없어도 게임 오버·종료를 막지 않는다
 
     def end_game(self):
         """게임 오버 처리."""
@@ -202,10 +205,7 @@ class Game:
             self.clock.tick(FPS)
             self.step()
         # ESC·창 닫기로 게임 도중에 끝내도 그 판의 점수가 최고 점수보다 높으면 저장한다
-        try:
-            self.update_high_score()
-        except OSError:
-            pass  # 저장 파일을 쓸 수 없어도 종료는 막지 않는다
+        self.update_high_score()
         pygame.quit()
 
 
