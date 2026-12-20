@@ -37,7 +37,8 @@ def load_sound(filename):
     """assets/sounds 안의 효과음을 불러온다. 오디오 장치가 없거나 파일이 없으면 None 을 돌려준다."""
     try:
         return pygame.mixer.Sound(os.path.join(SOUND_DIR, filename))
-    except (pygame.error, FileNotFoundError):
+    except (pygame.error, FileNotFoundError) as error:
+        print(f"효과음 로딩 실패: {filename} ({error})")
         return None
 
 
