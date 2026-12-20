@@ -61,6 +61,7 @@ class Game:
         self.score = 0
         self.lives = START_LIVES
         self.game_over = False
+        self.paused = False  # True 면 일시정지 중 (P 키로 켜고 끈다)
 
     # ---------------- 입력 ----------------
     def handle_events(self):
@@ -69,6 +70,8 @@ class Game:
                 self.running = False
             elif self.on_title:
                 self.handle_title_event(event)  # 시작 화면 입력은 여기서만 처리
+            elif self.paused:
+                self.handle_pause_event(event)  # 일시정지 중 입력은 여기서만 처리 (적 생성·발사 없음)
             elif event.type == SPAWN_ENEMY and not self.game_over:
                 enemy = Enemy()
                 self.enemies.add(enemy)
@@ -86,6 +89,16 @@ class Game:
                 # TODO(F5): 게임 오버 상태에서 R 키를 누르면 self.reset() 으로 새 판을 시작할 것.
                 elif event.key == pygame.K_r and self.game_over:
                     self.reset()
+                elif event.key == pygame.K_p and not self.game_over:
+                    self.paused = True
+
+    def handle_pause_event(self, event):
+        """일시정지 중의 입력: P 면 이어서 진행, ESC 면 종료. 적 생성·발사는 없다."""
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_p:
+                self.paused = False
+            elif event.key == pygame.K_ESCAPE:
+                self.running = False
 
     def handle_title_event(self, event):
         """시작 화면의 입력: SPACE 면 새 판 시작, ESC 면 종료. (적 생성·발사 없음)"""
@@ -98,8 +111,8 @@ class Game:
 
     # ---------------- 갱신 ----------------
     def update(self):
-        if self.game_over:
-            return  # 게임 오버면 화면(배경 포함)을 멈춤.
+        if self.game_over or self.paused:
+            return  # 게임 오버·일시정지면 화면(배경 포함)을 멈춤.
 
         self.background.update()
         if self.on_title:
@@ -161,7 +174,15 @@ class Game:
         self.draw_text(f"SCORE: {self.score}", self.font, WHITE, topleft=(10,10))
         if self.game_over:
             self.draw_game_over()
+        if self.paused:
+            self.draw_pause()
         pygame.display.flip()
+
+    def draw_pause(self):
+        """일시정지 화면: 어두운 막 위에 PAUSED 와 이어하는 방법을 보여 준다."""
+        self.screen.blit(self.dark_shade, (0, 0))
+        self.draw_text("PAUSED", self.big_font, YELLOW, center=(WIDTH // 2, HEIGHT // 2 - 20))
+        self.draw_text("Press P to resume", self.font, WHITE, center=(WIDTH // 2, HEIGHT // 2 + 40))
 
     def draw_title(self):
         """시작 화면: 게임 이름, 플레이어 그림, 조작 안내, 깜빡이는 시작 안내."""
@@ -169,9 +190,9 @@ class Game:
         self.screen.blit(self.dark_shade, (0, 0))
         self.draw_text(TITLE, self.big_font, YELLOW, center=(cx, 150))
         self.screen.blit(self.player.image, self.player.image.get_rect(center=(cx, 270)))
-        controls = ("LEFT / RIGHT : Move", "SPACE : Shoot", "R : Restart", "ESC : Quit")
+        controls = ("LEFT / RIGHT : Move", "SPACE : Shoot", "P : Pause", "R : Restart", "ESC : Quit")
         for i, line in enumerate(controls):
-            self.draw_text(line, self.font, WHITE, center=(cx, 370 + i * 34))
+            self.draw_text(line, self.font, WHITE, center=(cx, 350 + i * 32))  # 5줄이 되어 시작 위치와 간격을 줄임
         if pygame.time.get_ticks() // 500 % 2 == 0:  # 0.5초마다 깜빡임
             self.draw_text("Press SPACE to start", self.font, YELLOW, center=(cx, 540))
         self.draw_text(f"HIGH SCORE: {self.high_score}", self.font, WHITE, center=(cx, 590))
