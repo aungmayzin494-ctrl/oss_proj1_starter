@@ -1,4 +1,5 @@
 """종스크롤 슈팅 게임. 실행: python main.py"""
+import os
 import sys
 
 import pygame
@@ -11,6 +12,7 @@ from settings import (
 from entities import Background, Player, Enemy
 
 SPAWN_ENEMY = pygame.USEREVENT + 1  # "적을 하나 만들 때가 됐다"는 타이머 이벤트
+SOUND_DIR = os.path.join(os.path.dirname(__file__), "assets", "sounds")
 
 
 def load_high_score():
@@ -31,6 +33,21 @@ def save_high_score(score):
         file.write(str(score))
 
 
+def load_sound(filename):
+    """assets/sounds 안의 효과음을 불러온다. 오디오 장치가 없거나 파일이 없으면 None 을 돌려준다."""
+    try:
+        return pygame.mixer.Sound(os.path.join(SOUND_DIR, filename))
+    except (pygame.error, FileNotFoundError) as error:
+        print(f"효과음 로딩 실패: {filename} ({error})")
+        return None
+
+
+def play_sound(sound):
+    """효과음이 있으면 한 번 재생한다."""
+    if sound is not None:
+        sound.play()
+
+
 class Game:
     def __init__(self):
         pygame.init()
@@ -47,6 +64,8 @@ class Game:
         self.dark_shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)  # 시작·게임 오버 화면용
         self.dark_shade.fill(GAME_OVER_SHADE)
         self.high_score = load_high_score()
+        self.shoot_sound = load_sound("shoot.wav")
+        self.explosion_sound = load_sound("explosion.wav")
         self.running = True
         self.on_title = True  # True 면 시작 화면, SPACE 를 누르면 False 가 되며 게임 시작
         self.reset()
@@ -85,6 +104,7 @@ class Game:
                     bullet = self.player.shoot()
                     self.bullets.add(bullet)
                     self.all_sprites.add(bullet)
+                    play_sound(self.shoot_sound)
                 
                 # TODO(F5): 게임 오버 상태에서 R 키를 누르면 self.reset() 으로 새 판을 시작할 것.
                 elif event.key == pygame.K_r and self.game_over:
@@ -125,6 +145,8 @@ class Game:
         # TODO(F3): 총알과 적이 부딪히면 둘 다 없애고, 맞힌 적 하나당 SCORE_PER_ENEMY 점을 더할 것.
         #           힌트: pygame.sprite.groupcollide
         hits = pygame.sprite.groupcollide(self.bullets, self.enemies, True, True)
+        if hits:
+            play_sound(self.explosion_sound)
 
         for enemy_hit in hits.values():
             self.score += len(enemy_hit) * SCORE_PER_ENEMY
