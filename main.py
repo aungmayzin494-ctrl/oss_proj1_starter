@@ -1,4 +1,5 @@
 """종스크롤 슈팅 게임. 실행: python main.py"""
+import os
 import sys
 
 import pygame
@@ -12,7 +13,9 @@ from entities import Background, Player, Enemy
 
 SPAWN_ENEMY = pygame.USEREVENT + 1  # "적을 하나 만들 때가 됐다"는 타이머 이벤트
 COMBO_TIMEOUT_MS = 2000  # 마지막 처치 후 이 시간이 지나면 콤보 초기화
-COMBO_BONUS = 5          # 콤보 1단계당 추가 점수
+COMBO_BONUS = 5  
+MAX_COMBO_BONUS = 50 # 콤보 보너스 최대 제한        # 콤보 1단계당 추가 점수
+SOUND_DIR = os.path.join(os.path.dirname(__file__), "assets", "sounds")
 
 
 def load_high_score():
@@ -33,6 +36,21 @@ def save_high_score(score):
         file.write(str(score))
 
 
+def load_sound(filename):
+    """assets/sounds 안의 효과음을 불러온다. 오디오 장치가 없거나 파일이 없으면 None 을 돌려준다."""
+    try:
+        return pygame.mixer.Sound(os.path.join(SOUND_DIR, filename))
+    except (pygame.error, FileNotFoundError) as error:
+        print(f"효과음 로딩 실패: {filename} ({error})")
+        return None
+
+
+def play_sound(sound):
+    """효과음이 있으면 한 번 재생한다."""
+    if sound is not None:
+        sound.play()
+
+
 class Game:
     def __init__(self):
         pygame.init()
@@ -44,11 +62,13 @@ class Game:
         pygame.time.set_timer(SPAWN_ENEMY, ENEMY_SPAWN_MS)
         self.background = Background()
         # 밝은 배경 위에서도 글자가 보이도록 깔아 줄 반투명 어두운 막
-        self.hud_shade = pygame.Surface((WIDTH, 44), pygame.SRCALPHA)
+        self.hud_shade = pygame.Surface((WIDTH, 68), pygame.SRCALPHA)
         self.hud_shade.fill(HUD_SHADE)
         self.dark_shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)  # 시작·게임 오버 화면용
         self.dark_shade.fill(GAME_OVER_SHADE)
         self.high_score = load_high_score()
+        self.shoot_sound = load_sound("shoot.wav")
+        self.explosion_sound = load_sound("explosion.wav")
         self.running = True
         self.on_title = True  # True 면 시작 화면, SPACE 를 누르면 False 가 되며 게임 시작
         self.reset()
@@ -65,6 +85,7 @@ class Game:
         self.game_over = False
         self.combo = 0
         self.last_kill_time = 0
+        self.paused = False  # True 면 일시정지 중 (P 키로 켜고 끈다)
 
     # ---------------- 입력 ----------------
     def handle_events(self):
@@ -73,6 +94,8 @@ class Game:
                 self.running = False
             elif self.on_title:
                 self.handle_title_event(event)  # 시작 화면 입력은 여기서만 처리
+            elif self.paused:
+                self.handle_pause_event(event)  # 일시정지 중 입력은 여기서만 처리 (적 생성·발사 없음)
             elif event.type == SPAWN_ENEMY and not self.game_over:
                 enemy = Enemy()
                 self.enemies.add(enemy)
@@ -86,10 +109,21 @@ class Game:
                     bullet = self.player.shoot()
                     self.bullets.add(bullet)
                     self.all_sprites.add(bullet)
+                    play_sound(self.shoot_sound)
                 
                 # TODO(F5): 게임 오버 상태에서 R 키를 누르면 self.reset() 으로 새 판을 시작할 것.
                 elif event.key == pygame.K_r and self.game_over:
                     self.reset()
+                elif event.key == pygame.K_p and not self.game_over:
+                    self.paused = True
+
+    def handle_pause_event(self, event):
+        """일시정지 중의 입력: P 면 이어서 진행, ESC 면 종료. 적 생성·발사는 없다."""
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_p:
+                self.paused = False
+            elif event.key == pygame.K_ESCAPE:
+                self.running = False
 
     def handle_title_event(self, event):
         """시작 화면의 입력: SPACE 면 새 판 시작, ESC 면 종료. (적 생성·발사 없음)"""
@@ -102,8 +136,8 @@ class Game:
 
     # ---------------- 갱신 ----------------
     def update(self):
-        if self.game_over:
-            return  # 게임 오버면 화면(배경 포함)을 멈춤.
+        if self.game_over or self.paused:
+            return  # 게임 오버·일시정지면 화면(배경 포함)을 멈춤.
 
         self.background.update()
         if self.on_title:
@@ -116,6 +150,8 @@ class Game:
         # TODO(F3): 총알과 적이 부딪히면 둘 다 없애고, 맞힌 적 하나당 SCORE_PER_ENEMY 점을 더할 것.
         #           힌트: pygame.sprite.groupcollide
         hits = pygame.sprite.groupcollide(self.bullets, self.enemies, True, True)
+        if hits:
+            play_sound(self.explosion_sound)
 
         now = pygame.time.get_ticks()
         if self.combo > 0 and now - self.last_kill_time > COMBO_TIMEOUT_MS:
@@ -147,13 +183,19 @@ class Game:
         if self.lives <= 0:
             self.end_game()
 
+    def update_high_score(self):
+        """이번 점수가 최고 점수보다 높으면 최고 점수를 바꾸고 파일에 저장한다."""
+        if self.score > self.high_score:
+            self.high_score = self.score  # 파일에 못 써도 이번 실행 동안 화면에는 새 최고 점수를 보여 준다
+            try:
+                save_high_score(self.high_score)
+            except OSError:
+                pass  # 저장 파일을 쓸 수 없어도 게임 오버·종료를 막지 않는다
+
     def end_game(self):
         """게임 오버 처리."""
         self.game_over = True
-        # TODO(F5): 이번 점수가 최고 점수보다 높으면 self.high_score 를 바꾸고 save_high_score() 로 저장할 것.
-        if self.score > self.high_score:
-            self.high_score = self.score
-            save_high_score(self.high_score)
+        self.update_high_score()
 
     # ---------------- 그리기 ----------------
     def draw_text(self, text, font, color, **position):
@@ -177,7 +219,15 @@ class Game:
         self.draw_text(f"COMBO: {self.combo}", self.font, YELLOW, topleft=(10, 40))
         if self.game_over:
             self.draw_game_over()
+        if self.paused:
+            self.draw_pause()
         pygame.display.flip()
+
+    def draw_pause(self):
+        """일시정지 화면: 어두운 막 위에 PAUSED 와 이어하는 방법을 보여 준다."""
+        self.screen.blit(self.dark_shade, (0, 0))
+        self.draw_text("PAUSED", self.big_font, YELLOW, center=(WIDTH // 2, HEIGHT // 2 - 20))
+        self.draw_text("Press P to resume", self.font, WHITE, center=(WIDTH // 2, HEIGHT // 2 + 40))
 
     def draw_title(self):
         """시작 화면: 게임 이름, 플레이어 그림, 조작 안내, 깜빡이는 시작 안내."""
@@ -185,9 +235,9 @@ class Game:
         self.screen.blit(self.dark_shade, (0, 0))
         self.draw_text(TITLE, self.big_font, YELLOW, center=(cx, 150))
         self.screen.blit(self.player.image, self.player.image.get_rect(center=(cx, 270)))
-        controls = ("LEFT / RIGHT : Move", "SPACE : Shoot", "R : Restart", "ESC : Quit")
+        controls = ("LEFT / RIGHT : Move", "SPACE : Shoot", "P : Pause", "R : Restart", "ESC : Quit")
         for i, line in enumerate(controls):
-            self.draw_text(line, self.font, WHITE, center=(cx, 370 + i * 34))
+            self.draw_text(line, self.font, WHITE, center=(cx, 350 + i * 32))  # 5줄이 되어 시작 위치와 간격을 줄임
         if pygame.time.get_ticks() // 500 % 2 == 0:  # 0.5초마다 깜빡임
             self.draw_text("Press SPACE to start", self.font, YELLOW, center=(cx, 540))
         self.draw_text(f"HIGH SCORE: {self.high_score}", self.font, WHITE, center=(cx, 590))
@@ -214,6 +264,8 @@ class Game:
         while self.running:
             self.clock.tick(FPS)
             self.step()
+        # ESC·창 닫기로 게임 도중에 끝내도 그 판의 점수가 최고 점수보다 높으면 저장한다
+        self.update_high_score()
         pygame.quit()
 
 
