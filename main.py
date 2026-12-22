@@ -13,8 +13,8 @@ from entities import Background, Player, Enemy
 
 SPAWN_ENEMY = pygame.USEREVENT + 1  # "적을 하나 만들 때가 됐다"는 타이머 이벤트
 COMBO_TIMEOUT_MS = 2000  # 마지막 처치 후 이 시간이 지나면 콤보 초기화
-COMBO_BONUS = 5  
-MAX_COMBO_BONUS = 50 # 콤보 보너스 최대 제한        # 콤보 1단계당 추가 점수
+COMBO_BONUS = 5          # 콤보 1단계당 추가 점수
+MAX_COMBO_BONUS = 50     # 콤보 보너스 최대 제한
 SOUND_DIR = os.path.join(os.path.dirname(__file__), "assets", "sounds")
 
 
@@ -165,6 +165,7 @@ class Game:
                     self.combo = 1
                 self.last_kill_time = now
                 bonus = (self.combo - 1) * COMBO_BONUS if self.combo >= 2 else 0
+                bonus = min(bonus, MAX_COMBO_BONUS)
                 self.score += SCORE_PER_ENEMY + bonus
 
         # TODO(F4): 적이 플레이어에 닿으면 그 적을 없애고 생명(self.lives)을 1 줄일 것.
